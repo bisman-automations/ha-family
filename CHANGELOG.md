@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Photo screensaver has its own Parents section**, with a **media browser** to pick a folder or album (no more pasting `media-source://` paths by hand).
 - **Auction events and an open-auctions sensor** ([#5](https://github.com/bisman-automations/ha-family/issues/5)). Automations can listen for `family_auction_started`, `family_auction_bid`, `family_auction_closed` (with `timed_out` when the clock ran out) and `family_auction_cancelled`. The **Open auctions** sensor is the count of open auctions; its attributes list each one (name, closes, lowest bid, bidders).
 - **Dinner vote and race events.** Closing a dinner vote fires `family_dinner_vote_closed` (winner and meal). Winning a race fires `family_challenge_won`.
 - **Goal milestone event** is listed in `const` as `family_goal_milestone` (same name as before).

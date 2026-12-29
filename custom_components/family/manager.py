@@ -2032,6 +2032,7 @@ class FamilyManager:
             source = raw.get("screensaver_media_source")
             if source is None or source == "":
                 self.settings["screensaver_media_source"] = None
+                self.settings["screensaver_media_title"] = None
             else:
                 source = str(source).strip()
                 if not source.startswith("media-source://"):
@@ -2039,6 +2040,12 @@ class FamilyManager:
                         "The screensaver media source has to start with media-source://"
                     )
                 self.settings["screensaver_media_source"] = source[:500]
+        if "screensaver_media_title" in raw:
+            title = raw.get("screensaver_media_title")
+            if title is None or title == "":
+                self.settings["screensaver_media_title"] = None
+            else:
+                self.settings["screensaver_media_title"] = str(title).strip()[:200]
         if "screensaver_seconds_per_image" in raw:
             self.settings["screensaver_seconds_per_image"] = max(
                 3,
@@ -3593,6 +3600,9 @@ class FamilyManager:
                 ),
                 "screensaver_media_source": self.settings.get(
                     "screensaver_media_source"
+                ),
+                "screensaver_media_title": self.settings.get(
+                    "screensaver_media_title"
                 ),
                 "screensaver_seconds_per_image": int(
                     self.settings.get("screensaver_seconds_per_image") or 10

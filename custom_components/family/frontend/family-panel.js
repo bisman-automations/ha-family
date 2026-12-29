@@ -839,6 +839,36 @@ const STYLES = `
     color: rgba(255,255,255,.7); text-align: center; padding: 24px;
     font-size: 18px; max-width: 28ch;
   }
+  .ss-browser {
+    border: 1px solid var(--divider-color, #ccc); border-radius: 12px;
+    background: var(--card-background-color, #fff); margin: 8px 0 12px; overflow: hidden;
+  }
+  .ss-browser-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 12px; border-bottom: 1px solid var(--divider-color, #eee);
+    background: var(--secondary-background-color, rgba(0,0,0,.03));
+  }
+  .ss-browser-bar .path { flex: 1; min-width: 0; font-size: 14px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ss-browser-list { max-height: 280px; overflow: auto; }
+  .ss-browser-list button {
+    display: flex; width: 100%; align-items: center; gap: 10px; text-align: left;
+    padding: 12px 14px; border: 0; border-bottom: 1px solid var(--divider-color, #eee);
+    background: transparent; color: inherit; font: inherit; cursor: pointer;
+  }
+  .ss-browser-list button:last-child { border-bottom: 0; }
+  .ss-browser-list button:hover { background: var(--secondary-background-color, rgba(0,0,0,.04)); }
+  .ss-browser-list .ico { width: 1.5em; text-align: center; opacity: .7; }
+  .ss-browser-list .name { flex: 1; min-width: 0; }
+  .ss-browser-list .meta { font-size: 12px; opacity: .55; }
+  .ss-browser-empty, .ss-browser-err { padding: 16px; font-size: 14px; opacity: .7; }
+  .ss-browser-err { color: var(--error-color, #c62828); opacity: 1; }
+  .ss-picked {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 12px; border-radius: 10px; margin: 6px 0 10px;
+    background: var(--secondary-background-color, rgba(0,0,0,.04));
+  }
+  .ss-picked .label { flex: 1; min-width: 0; font-size: 14px; word-break: break-word; }
+  .ss-picked code { font-size: 12px; opacity: .65; }
   .statement-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; }
   table.statement { width: 100%; border-collapse: collapse; }
   table.statement td { padding: 4px 6px; border-bottom: 1px solid var(--fam-divider); }
@@ -1904,16 +1934,83 @@ class FamilyPanel extends HTMLElement {
         <label class="field"><span>Streak freeze</span><span><input type="number" name="freeze_cost" min="0" max="10000" value="${esc(st.freeze_cost || 0)}" style="width:90px"> points to make a missed day a day off</span>
           <small>For a sick day: yesterday, or today, once a week. 0: no freezes.</small></label>
         <div class="field"><span>Quiet hours on the shared screen</span><span class="inline"><input type="time" name="quiet_from" value="${esc(st.quiet_from || "")}" aria-label="From"> to <input type="time" name="quiet_until" value="${esc(st.quiet_until || "")}" aria-label="Until"></span>
-          <small>After a while with no taps, the Family dashboard rests: a big clock, time to leave and notes, until someone taps it. Leave both empty for never.</small></div>
-        <label class="check"><input type="checkbox" name="screensaver_enabled" ${st.screensaver_enabled ? "checked" : ""}> Photo screensaver from Home Assistant media</label>
-        <label class="field"><span>Media source</span><input type="text" name="screensaver_media_source" value="${esc(st.screensaver_media_source || "")}" placeholder="media-source://media_source/local/…">
-          <small>Folder or album in Home Assistant Media. Open <b>Media</b> in the sidebar, go to the folder, and copy its media-source path (starts with <code>media-source://</code>). Shared albums work too.</small></label>
+          <small>After a while with no taps, the Family dashboard rests: a big clock, time to leave and notes, until someone taps it. Leave both empty for never. Photo screensaver has its own section below.</small></div>
+        <label class="check"><input type="checkbox" name="mood_check" ${st.mood_check ? "checked" : ""}> Evening check-in: each person taps how their day was. Only parents see it, under <b>History</b>.</label>
+        <div class="form-actions"><button class="btn primary" type="submit">Save</button></div>
+      </form></div>`;
+  }
+
+  _screensaverCard() {
+    const st = this._data.settings || {};
+    const pickedId = this._ssPickId != null ? this._ssPickId : (st.screensaver_media_source || "");
+    const pickedTitle = this._ssPickTitle != null ? this._ssPickTitle : (st.screensaver_media_title || "");
+    const browsing = this._ssBrowse;
+    let browser = "";
+    if (browsing) {
+      const stack = browsing.stack || [];
+      const path = stack.length ? stack.map((s) => s.title).join(" / ") : "Media";
+      const rows = (browsing.children || [])
+        .filter((c) => c.can_expand)
+        .map(
+          (c) =>
+            `<button type="button" data-ss-browse-into="${esc(c.media_content_id)}" data-ss-browse-title="${esc(c.title || "Folder")}">` +
+            `<span class="ico">📁</span><span class="name">${esc(c.title || "Folder")}</span>` +
+            `<span class="meta">Open</span></button>`
+        )
+        .join("");
+      const files = (browsing.children || []).filter((c) => !c.can_expand).length;
+      browser = `<div class="ss-browser">
+        <div class="ss-browser-bar">
+          <button type="button" class="btn" data-ss-browse-up ${stack.length ? "" : "disabled"}>Back</button>
+          <span class="path">${esc(path)}</span>
+          ${
+            stack.length
+              ? `<button type="button" class="btn primary" data-ss-browse-use>Use this folder</button>`
+              : ""
+          }
+          <button type="button" class="btn" data-ss-browse-close>Close</button>
+        </div>
+        ${
+          browsing.loading
+            ? `<p class="ss-browser-empty">Loading…</p>`
+            : browsing.error
+              ? `<p class="ss-browser-err">${esc(browsing.error)}</p>`
+              : rows
+                ? `<div class="ss-browser-list">${rows}</div>${
+                    files
+                      ? `<p class="ss-browser-empty">${files} item${files === 1 ? "" : "s"} here that aren’t folders (photos will still be used when you pick this folder).</p>`
+                      : ""
+                  }`
+                : `<p class="ss-browser-empty">No folders here. ${
+                    stack.length
+                      ? "You can still use this folder if it has photos."
+                      : "Add media in Home Assistant’s Media page first."
+                  }</p>`
+        }
+      </div>`;
+    }
+    const picked = pickedId
+      ? `<div class="ss-picked"><span class="label"><b>${esc(pickedTitle || "Selected folder")}</b><br><code>${esc(pickedId)}</code></span>
+          <button type="button" class="btn" data-ss-browse-open>Change</button>
+          <button type="button" class="btn" data-ss-browse-clear>Clear</button></div>`
+      : `<div class="ss-picked"><span class="label muted">No folder selected yet.</span>
+          <button type="button" class="btn primary" data-ss-browse-open>Choose folder</button></div>`;
+    return `<div class="card"><h2>Photo screensaver</h2>
+      <p class="muted">After the Family dashboard sits idle, show a shuffled slideshow of photos from a Home Assistant media folder or album. Tap the screen to wake; the left and right edges change photo.</p>
+      <form class="edit" data-screensaver-form>
+        <label class="check"><input type="checkbox" name="screensaver_enabled" ${st.screensaver_enabled ? "checked" : ""}> Turn on photo screensaver</label>
+        <div class="field"><span>Photo folder</span>
+          ${picked}
+          <input type="hidden" name="screensaver_media_source" value="${esc(pickedId)}">
+          <input type="hidden" name="screensaver_media_title" value="${esc(pickedTitle)}">
+          ${browser}
+          <small>Browse Home Assistant Media and pick a folder. Local folders, Google Photos shared albums, and other media sources that appear under <b>Media</b> all work.</small>
+        </div>
         <div class="field"><span>Start after</span><span class="inline"><input type="number" name="screensaver_idle_seconds" min="10" max="600" value="${esc(st.screensaver_idle_seconds || 30)}" style="width:90px"> seconds with no taps</span>
-          <small>Default 30. The photo show starts before quiet hours when both are on.</small></div>
+          <small>Default 30. When quiet hours are on too, the photo show starts first.</small></div>
         <div class="field"><span>Each photo</span><span class="inline"><input type="number" name="screensaver_seconds_per_image" min="3" max="120" value="${esc(st.screensaver_seconds_per_image || 10)}" style="width:90px"> seconds</span></div>
         <label class="check"><input type="checkbox" name="screensaver_shuffle" ${st.screensaver_shuffle !== false ? "checked" : ""}> Shuffle photos</label>
         <label class="check"><input type="checkbox" name="screensaver_subfolders" ${st.screensaver_subfolders !== false ? "checked" : ""}> Include subfolders</label>
-        <label class="check"><input type="checkbox" name="mood_check" ${st.mood_check ? "checked" : ""}> Evening check-in: each person taps how their day was. Only parents see it, under <b>History</b>.</label>
         <div class="form-actions"><button class="btn primary" type="submit">Save</button></div>
       </form></div>`;
   }
@@ -2735,6 +2832,62 @@ class FamilyPanel extends HTMLElement {
   }
 
   // ---- photo screensaver (Home Assistant media source)
+
+  async _ssBrowseOpen() {
+    this._ssBrowse = { stack: [], children: [], loading: true, error: null };
+    this._render();
+    await this._ssBrowseLoad(null);
+  }
+
+  async _ssBrowseLoad(mediaContentId) {
+    if (!this._ssBrowse) return;
+    this._ssBrowse.loading = true;
+    this._ssBrowse.error = null;
+    this._render();
+    try {
+      const req = { type: "media_source/browse_media" };
+      if (mediaContentId) req.media_content_id = mediaContentId;
+      const node = await this._hass.callWS(req);
+      if (!this._ssBrowse) return;
+      this._ssBrowse.children = node.children || [];
+      this._ssBrowse.loading = false;
+      this._ssBrowse.error = null;
+      // Keep the current folder's id/title on the stack top for "Use this folder"
+      if (mediaContentId && this._ssBrowse.stack.length) {
+        const top = this._ssBrowse.stack[this._ssBrowse.stack.length - 1];
+        top.id = mediaContentId;
+        if (node.title) top.title = node.title;
+      }
+    } catch (err) {
+      if (!this._ssBrowse) return;
+      this._ssBrowse.loading = false;
+      this._ssBrowse.children = [];
+      this._ssBrowse.error = err?.message || "Couldn't open Media.";
+    }
+    this._render();
+  }
+
+  _ssBrowseInto(id, title) {
+    if (!this._ssBrowse) return;
+    this._ssBrowse.stack = [...(this._ssBrowse.stack || []), { id, title }];
+    this._ssBrowseLoad(id);
+  }
+
+  _ssBrowseUp() {
+    if (!this._ssBrowse?.stack?.length) return;
+    this._ssBrowse.stack = this._ssBrowse.stack.slice(0, -1);
+    const top = this._ssBrowse.stack[this._ssBrowse.stack.length - 1];
+    this._ssBrowseLoad(top ? top.id : null);
+  }
+
+  _ssBrowseUse() {
+    const top = this._ssBrowse?.stack?.[this._ssBrowse.stack.length - 1];
+    if (!top?.id) return;
+    this._ssPickId = top.id;
+    this._ssPickTitle = top.title || "Folder";
+    this._ssBrowse = null;
+    this._render();
+  }
 
   _screensaverConfig() {
     return this._data?.screensaver || null;
@@ -4931,6 +5084,7 @@ class FamilyPanel extends HTMLElement {
       ${this._extrasCard()}
       ${this._themeCard()}
       ${this._funCard()}
+      ${this._screensaverCard()}
       ${this._leaveCard()}
       ${this._calendarCard()}
       ${this._voiceCard()}
@@ -5321,6 +5475,34 @@ class FamilyPanel extends HTMLElement {
     if ("wake" in ds) {
       this._lastTouch = Date.now();
       this._render();
+      return;
+    }
+    if ("ssBrowseOpen" in ds) {
+      this._ssBrowseOpen();
+      return;
+    }
+    if ("ssBrowseClose" in ds) {
+      this._ssBrowse = null;
+      this._render();
+      return;
+    }
+    if ("ssBrowseClear" in ds) {
+      this._ssPickId = "";
+      this._ssPickTitle = "";
+      this._ssBrowse = null;
+      this._render();
+      return;
+    }
+    if ("ssBrowseUp" in ds) {
+      this._ssBrowseUp();
+      return;
+    }
+    if ("ssBrowseUse" in ds) {
+      this._ssBrowseUse();
+      return;
+    }
+    if ("ssBrowseInto" in ds) {
+      this._ssBrowseInto(ds.ssBrowseInto, ds.ssBrowseTitle || "Folder");
       return;
     }
     if ("screensaver" in ds || "ssNext" in ds || "ssPrev" in ds) {
@@ -6204,14 +6386,25 @@ class FamilyPanel extends HTMLElement {
         freeze_cost: number(v.freeze_cost),
         quiet_from: v.quiet_from && v.quiet_until ? v.quiet_from : null,
         quiet_until: v.quiet_from && v.quiet_until ? v.quiet_until : null,
+      }, "Saved.");
+    }
+    if (form.dataset.screensaverForm !== undefined) {
+      const v = this._formValues(form);
+      const number = (x) => Math.max(0, Math.round(Number(x) || 0));
+      return this._call({
+        type: `${DOMAIN}/settings`,
         screensaver_enabled: !!v.screensaver_enabled,
         screensaver_idle_seconds: Math.max(10, Math.min(600, number(v.screensaver_idle_seconds) || 30)),
         screensaver_media_source: (v.screensaver_media_source || "").trim() || null,
+        screensaver_media_title: (v.screensaver_media_title || "").trim() || null,
         screensaver_seconds_per_image: Math.max(3, Math.min(120, number(v.screensaver_seconds_per_image) || 10)),
         screensaver_shuffle: !!v.screensaver_shuffle,
         screensaver_subfolders: !!v.screensaver_subfolders,
       }, "Saved.").then((res) => {
         this._ssItems = [];
+        this._ssBrowse = null;
+        this._ssPickId = null;
+        this._ssPickTitle = null;
         return res;
       });
     }

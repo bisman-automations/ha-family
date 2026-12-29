@@ -726,6 +726,12 @@ async def ws_move(hass, connection, msg, manager) -> dict[str, Any]:
         vol.Optional("freeze_cost"): vol.Any(None, vol.Coerce(int)),
         vol.Optional("quiet_from"): vol.Any(None, str),
         vol.Optional("quiet_until"): vol.Any(None, str),
+        vol.Optional("screensaver_enabled"): bool,
+        vol.Optional("screensaver_idle_seconds"): vol.Any(None, vol.Coerce(int)),
+        vol.Optional("screensaver_media_source"): vol.Any(None, str),
+        vol.Optional("screensaver_seconds_per_image"): vol.Any(None, vol.Coerce(int)),
+        vol.Optional("screensaver_shuffle"): bool,
+        vol.Optional("screensaver_subfolders"): bool,
         vol.Optional("section_order"): [str],
         vol.Optional("hide_empty_sections"): bool,
         vol.Optional("family_goal"): vol.Any(

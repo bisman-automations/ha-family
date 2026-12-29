@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Photo screensaver on the shared screen.** After a set idle time (default 30 seconds), the Family dashboard can show a shuffled slideshow of photos from a Home Assistant media folder or shared album. Parents turn it on under **Bingo, races and the evening check-in**, pick the media-source path, how long each photo stays, shuffle, and whether to include subfolders. Tap the screen to wake; the left and right edges change photo. Works with quiet hours: the photo show starts first when both are configured.
+
 ## [2.19.0] - 2026-11-27
 
 ### Added

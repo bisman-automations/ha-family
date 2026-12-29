@@ -2005,6 +2005,47 @@ class FamilyManager:
         for key in ("quiet_from", "quiet_until"):
             if key in raw:
                 self.settings[key] = model.clean_time(raw.get(key), "Quiet hours")
+        if "screensaver_enabled" in raw:
+            self.settings["screensaver_enabled"] = bool(raw.get("screensaver_enabled"))
+        if "screensaver_idle_seconds" in raw:
+            self.settings["screensaver_idle_seconds"] = max(
+                10,
+                min(
+                    model.clean_points(
+                        raw.get("screensaver_idle_seconds") or 30,
+                        "Screensaver idle time",
+                    ),
+                    600,
+                ),
+            )
+        if "screensaver_media_source" in raw:
+            source = raw.get("screensaver_media_source")
+            if source is None or source == "":
+                self.settings["screensaver_media_source"] = None
+            else:
+                source = str(source).strip()
+                if not source.startswith("media-source://"):
+                    raise FamilyError(
+                        "The screensaver media source has to start with media-source://"
+                    )
+                self.settings["screensaver_media_source"] = source[:500]
+        if "screensaver_seconds_per_image" in raw:
+            self.settings["screensaver_seconds_per_image"] = max(
+                3,
+                min(
+                    model.clean_points(
+                        raw.get("screensaver_seconds_per_image") or 10,
+                        "Seconds per image",
+                    ),
+                    120,
+                ),
+            )
+        if "screensaver_shuffle" in raw:
+            self.settings["screensaver_shuffle"] = bool(raw.get("screensaver_shuffle"))
+        if "screensaver_subfolders" in raw:
+            self.settings["screensaver_subfolders"] = bool(
+                raw.get("screensaver_subfolders")
+            )
         if "mood_check" in raw:
             self.settings["mood_check"] = bool(raw.get("mood_check"))
         if "pick_points" in raw:
@@ -3474,6 +3515,24 @@ class FamilyManager:
             }
             if self.settings.get("quiet_from") and self.settings.get("quiet_until")
             else None,
+            # Photo screensaver on the shared screen after idle (None: off).
+            "screensaver": {
+                "enabled": True,
+                "idle_seconds": int(
+                    self.settings.get("screensaver_idle_seconds") or 30
+                ),
+                "media_source": self.settings.get("screensaver_media_source"),
+                "seconds_per_image": int(
+                    self.settings.get("screensaver_seconds_per_image") or 10
+                ),
+                "shuffle": bool(self.settings.get("screensaver_shuffle", True)),
+                "subfolders": bool(
+                    self.settings.get("screensaver_subfolders", True)
+                ),
+            }
+            if self.settings.get("screensaver_enabled")
+            and self.settings.get("screensaver_media_source")
+            else None,
         }
         if is_admin if parent is None else parent:
             result["owed"] = model.money_owed(self.entries)
@@ -3516,6 +3575,24 @@ class FamilyManager:
                 "freeze_cost": int(self.settings.get("freeze_cost") or 0),
                 "quiet_from": self.settings.get("quiet_from"),
                 "quiet_until": self.settings.get("quiet_until"),
+                "screensaver_enabled": bool(
+                    self.settings.get("screensaver_enabled")
+                ),
+                "screensaver_idle_seconds": int(
+                    self.settings.get("screensaver_idle_seconds") or 30
+                ),
+                "screensaver_media_source": self.settings.get(
+                    "screensaver_media_source"
+                ),
+                "screensaver_seconds_per_image": int(
+                    self.settings.get("screensaver_seconds_per_image") or 10
+                ),
+                "screensaver_shuffle": bool(
+                    self.settings.get("screensaver_shuffle", True)
+                ),
+                "screensaver_subfolders": bool(
+                    self.settings.get("screensaver_subfolders", True)
+                ),
             }
             result["most_wanted"] = self.most_wanted()
             if self.settings.get("mood_check"):

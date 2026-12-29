@@ -814,6 +814,31 @@ const STYLES = `
   .quiet-day { font-size: 22px; opacity: .7; }
   .quiet-note { font-size: 20px; margin: 0; max-width: 40ch; }
   .quiet-hint { opacity: .4; margin-top: 24px; }
+  .screensaver {
+    position: fixed; inset: 0; z-index: 40; background: #000; cursor: pointer;
+    display: grid; place-items: center; overflow: hidden; user-select: none;
+  }
+  .screensaver img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; opacity: 0; transition: opacity .8s ease;
+  }
+  .screensaver img.on { opacity: 1; }
+  .screensaver img.contain { object-fit: contain; }
+  .screensaver-hint {
+    position: absolute; bottom: 18px; left: 0; right: 0; text-align: center;
+    color: rgba(255,255,255,.45); font-size: 14px; pointer-events: none;
+    text-shadow: 0 1px 4px rgba(0,0,0,.6);
+  }
+  .screensaver-edge {
+    position: absolute; top: 0; bottom: 0; width: 18%; z-index: 2;
+    background: transparent; border: 0; padding: 0; cursor: pointer;
+  }
+  .screensaver-edge.left { left: 0; }
+  .screensaver-edge.right { right: 0; }
+  .screensaver-empty {
+    color: rgba(255,255,255,.7); text-align: center; padding: 24px;
+    font-size: 18px; max-width: 28ch;
+  }
   .statement-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; }
   table.statement { width: 100%; border-collapse: collapse; }
   table.statement td { padding: 4px 6px; border-bottom: 1px solid var(--fam-divider); }
@@ -1059,6 +1084,7 @@ class FamilyPanel extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._idleTimer);
+    this._stopScreensaver(true);
     this._unwatchActivity();
     if (this._onVisible) {
       document.removeEventListener("visibilitychange", this._onVisible);
@@ -1151,6 +1177,10 @@ class FamilyPanel extends HTMLElement {
   _idleCheck() {
     if (this._mode === "parents" && this._pass && !this._busy && Date.now() - this._lastTouch >= IDLE_MS) {
       this._backToFamily();
+      return;
+    }
+    if (this._mode === "family" && !this._sheet && !this._busy && this._shouldScreensaver()) {
+      this._startScreensaver();
       return;
     }
     if (this._mode === "family" && this._data && this._overCount() !== this._over) {
@@ -1875,6 +1905,14 @@ class FamilyPanel extends HTMLElement {
           <small>For a sick day: yesterday, or today, once a week. 0: no freezes.</small></label>
         <div class="field"><span>Quiet hours on the shared screen</span><span class="inline"><input type="time" name="quiet_from" value="${esc(st.quiet_from || "")}" aria-label="From"> to <input type="time" name="quiet_until" value="${esc(st.quiet_until || "")}" aria-label="Until"></span>
           <small>After a while with no taps, the Family dashboard rests: a big clock, time to leave and notes, until someone taps it. Leave both empty for never.</small></div>
+        <label class="check"><input type="checkbox" name="screensaver_enabled" ${st.screensaver_enabled ? "checked" : ""}> Photo screensaver from Home Assistant media</label>
+        <label class="field"><span>Media source</span><input type="text" name="screensaver_media_source" value="${esc(st.screensaver_media_source || "")}" placeholder="media-source://media_source/local/…">
+          <small>Folder or album in Home Assistant Media. Open <b>Media</b> in the sidebar, go to the folder, and copy its media-source path (starts with <code>media-source://</code>). Shared albums work too.</small></label>
+        <div class="field"><span>Start after</span><span class="inline"><input type="number" name="screensaver_idle_seconds" min="10" max="600" value="${esc(st.screensaver_idle_seconds || 30)}" style="width:90px"> seconds with no taps</span>
+          <small>Default 30. The photo show starts before quiet hours when both are on.</small></div>
+        <div class="field"><span>Each photo</span><span class="inline"><input type="number" name="screensaver_seconds_per_image" min="3" max="120" value="${esc(st.screensaver_seconds_per_image || 10)}" style="width:90px"> seconds</span></div>
+        <label class="check"><input type="checkbox" name="screensaver_shuffle" ${st.screensaver_shuffle !== false ? "checked" : ""}> Shuffle photos</label>
+        <label class="check"><input type="checkbox" name="screensaver_subfolders" ${st.screensaver_subfolders !== false ? "checked" : ""}> Include subfolders</label>
         <label class="check"><input type="checkbox" name="mood_check" ${st.mood_check ? "checked" : ""}> Evening check-in: each person taps how their day was. Only parents see it, under <b>History</b>.</label>
         <div class="form-actions"><button class="btn primary" type="submit">Save</button></div>
       </form></div>`;
@@ -2422,7 +2460,14 @@ class FamilyPanel extends HTMLElement {
       if (toast) overlay.insertAdjacentHTML("beforeend", toast);
       return;
     }
-    const html = (this._sheet ? this._renderSheet() : "") + toast;
+    // Keep the slideshow DOM while it's running so the current photo doesn't flash.
+    if (this._screensaverOn && overlay.querySelector(".screensaver")) {
+      overlay.querySelector(".toast")?.remove();
+      if (toast) overlay.insertAdjacentHTML("beforeend", toast);
+      return;
+    }
+    const saver = this._screensaverOn ? this._renderScreensaverShell() : "";
+    const html = saver + (this._sheet ? this._renderSheet() : "") + toast;
     // An open sheet that's drawn again (a change while it's open) keeps its
     // scroll position: a long list in it doesn't jump back to the top.
     this._keepScroll(overlay, () => {
@@ -2687,6 +2732,165 @@ class FamilyPanel extends HTMLElement {
       ${this._leaveBanner()}
       ${notes.map((n) => `<p class="quiet-note">${esc(n.text)}</p>`).join("")}
       <p class="quiet-hint">Tap to wake</p></div>`;
+  }
+
+  // ---- photo screensaver (Home Assistant media source)
+
+  _screensaverConfig() {
+    return this._data?.screensaver || null;
+  }
+
+  _shouldScreensaver() {
+    if (this._screensaverOn) return false;
+    const cfg = this._screensaverConfig();
+    if (!cfg?.enabled || !cfg.media_source || this._mode !== "family") return false;
+    const idleMs = Math.max(10, Number(cfg.idle_seconds) || 30) * 1000;
+    return Date.now() - (this._lastTouch || 0) >= idleMs;
+  }
+
+  _renderScreensaverShell() {
+    return `<div class="screensaver" data-screensaver>
+      <button type="button" class="screensaver-edge left" data-ss-prev aria-label="Previous photo"></button>
+      <button type="button" class="screensaver-edge right" data-ss-next aria-label="Next photo"></button>
+      <div class="screensaver-empty">Loading photos…</div>
+      <p class="screensaver-hint">Tap to wake · edges change photo</p>
+    </div>`;
+  }
+
+  async _startScreensaver() {
+    if (this._screensaverOn || !this._shouldScreensaver()) return;
+    this._screensaverOn = true;
+    this._ssIndex = 0;
+    this._ssItems = this._ssItems || [];
+    this._renderOverlay();
+    try {
+      if (!this._ssItems.length) await this._ssLoadItems();
+      if (!this._ssItems.length) {
+        const empty = this.shadowRoot?.querySelector(".screensaver .screensaver-empty");
+        if (empty) empty.textContent = "No photos in that media folder.";
+        return;
+      }
+      await this._ssShow(this._ssIndex);
+      this._ssScheduleNext();
+    } catch (err) {
+      const empty = this.shadowRoot?.querySelector(".screensaver .screensaver-empty");
+      if (empty) empty.textContent = err?.message || "Couldn't load photos.";
+    }
+  }
+
+  _stopScreensaver(silent = false) {
+    clearTimeout(this._ssTimer);
+    this._ssTimer = null;
+    const was = this._screensaverOn;
+    this._screensaverOn = false;
+    if (was && !silent) {
+      this._lastTouch = Date.now();
+      this._renderOverlay();
+    }
+  }
+
+  _ssScheduleNext() {
+    clearTimeout(this._ssTimer);
+    const cfg = this._screensaverConfig();
+    const sec = Math.max(3, Number(cfg?.seconds_per_image) || 10);
+    this._ssTimer = setTimeout(() => this._ssStep(1), sec * 1000);
+  }
+
+  async _ssStep(delta) {
+    if (!this._screensaverOn || !this._ssItems?.length) return;
+    this._ssIndex = (this._ssIndex + delta + this._ssItems.length) % this._ssItems.length;
+    await this._ssShow(this._ssIndex);
+    this._ssScheduleNext();
+  }
+
+  async _ssShow(index) {
+    const item = this._ssItems[index];
+    if (!item || !this._screensaverOn) return;
+    const root = this.shadowRoot?.querySelector(".screensaver");
+    if (!root) return;
+    try {
+      if (!item.url) {
+        const res = await this._hass.callWS({
+          type: "media_source/resolve_media",
+          media_content_id: item.id,
+        });
+        item.url = res.url;
+        item.mime = res.mime_type || "";
+      }
+      const empty = root.querySelector(".screensaver-empty");
+      if (empty) empty.remove();
+      let img = root.querySelector("img.on");
+      const next = document.createElement("img");
+      next.alt = item.title || "";
+      next.src = item.url;
+      next.decoding = "async";
+      next.onload = () => {
+        next.classList.add("on");
+        if (img) {
+          img.classList.remove("on");
+          setTimeout(() => img.remove(), 900);
+        }
+      };
+      next.onerror = () => {
+        next.remove();
+        this._ssStep(1);
+      };
+      root.appendChild(next);
+      const pref = this._ssItems[(index + 1) % this._ssItems.length];
+      if (pref && !pref.url) {
+        this._hass
+          .callWS({ type: "media_source/resolve_media", media_content_id: pref.id })
+          .then((res) => {
+            pref.url = res.url;
+            pref.mime = res.mime_type || "";
+          })
+          .catch(() => {});
+      }
+    } catch (err) {
+      const empty = root.querySelector(".screensaver-empty") || document.createElement("div");
+      empty.className = "screensaver-empty";
+      empty.textContent = err?.message || "Couldn't open that photo.";
+      if (!empty.parentNode) root.appendChild(empty);
+    }
+  }
+
+  async _ssLoadItems() {
+    const cfg = this._screensaverConfig();
+    if (!cfg?.media_source) {
+      this._ssItems = [];
+      return;
+    }
+    const items = [];
+    const seen = new Set();
+    const walk = async (mediaContentId, depth) => {
+      if (depth > 6 || items.length >= 400) return;
+      const node = await this._hass.callWS({
+        type: "media_source/browse_media",
+        media_content_id: mediaContentId,
+      });
+      for (const child of node.children || []) {
+        const id = child.media_content_id;
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const isImage =
+          (child.media_content_type || "").startsWith("image/") ||
+          child.media_class === "image" ||
+          /\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(child.title || "");
+        if (child.can_play && isImage) {
+          items.push({ id, title: child.title || "" });
+        } else if (child.can_expand && cfg.subfolders) {
+          await walk(id, depth + 1);
+        }
+      }
+    };
+    await walk(cfg.media_source, 0);
+    if (cfg.shuffle) {
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+    }
+    this._ssItems = items;
   }
 
   // The evening check-in: one tap for how today was.
@@ -5119,6 +5323,18 @@ class FamilyPanel extends HTMLElement {
       this._render();
       return;
     }
+    if ("screensaver" in ds || "ssNext" in ds || "ssPrev" in ds) {
+      if ("ssNext" in ds) {
+        this._ssStep(1);
+        return;
+      }
+      if ("ssPrev" in ds) {
+        this._ssStep(-1);
+        return;
+      }
+      this._stopScreensaver();
+      return;
+    }
     if (ds.freeze) {
       const member = this._memberById(this._member);
       if (member) this._call({ type: `${DOMAIN}/freeze`, member_id: member.id, day: ds.freeze }, "❄️ Streak saved.");
@@ -5979,7 +6195,25 @@ class FamilyPanel extends HTMLElement {
     if (form.dataset.funForm !== undefined) {
       const v = this._formValues(form);
       const number = (x) => Math.max(0, Math.round(Number(x) || 0));
-      return this._call({ type: `${DOMAIN}/settings`, bingo_line: number(v.bingo_line), bingo_full: number(v.bingo_full), challenge_points: number(v.challenge_points), mood_check: !!v.mood_check, freeze_cost: number(v.freeze_cost), quiet_from: v.quiet_from && v.quiet_until ? v.quiet_from : null, quiet_until: v.quiet_from && v.quiet_until ? v.quiet_until : null }, "Saved.");
+      return this._call({
+        type: `${DOMAIN}/settings`,
+        bingo_line: number(v.bingo_line),
+        bingo_full: number(v.bingo_full),
+        challenge_points: number(v.challenge_points),
+        mood_check: !!v.mood_check,
+        freeze_cost: number(v.freeze_cost),
+        quiet_from: v.quiet_from && v.quiet_until ? v.quiet_from : null,
+        quiet_until: v.quiet_from && v.quiet_until ? v.quiet_until : null,
+        screensaver_enabled: !!v.screensaver_enabled,
+        screensaver_idle_seconds: Math.max(10, Math.min(600, number(v.screensaver_idle_seconds) || 30)),
+        screensaver_media_source: (v.screensaver_media_source || "").trim() || null,
+        screensaver_seconds_per_image: Math.max(3, Math.min(120, number(v.screensaver_seconds_per_image) || 10)),
+        screensaver_shuffle: !!v.screensaver_shuffle,
+        screensaver_subfolders: !!v.screensaver_subfolders,
+      }, "Saved.").then((res) => {
+        this._ssItems = [];
+        return res;
+      });
     }
     if (form.dataset.statementForm !== undefined) {
       const v = this._formValues(form);

@@ -1,4 +1,4 @@
-"""A points sensor for each family member, for cards and automations."""
+"""Sensors for Family: each member's points, and open chore auctions."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import FamilyConfigEntry, model
+from .auctions import OPEN as AUCTION_OPEN
 from .const import DOMAIN, NAME, SIGNAL_CHANGED
 from .manager import FamilyManager
 
@@ -26,6 +27,8 @@ async def async_setup_entry(
 ) -> None:
     manager = entry.runtime_data
     added: dict[str, MemberPointsSensor] = {}
+    auctions_sensor = OpenAuctionsSensor(manager, entry.entry_id)
+    async_add_entities([auctions_sensor])
 
     @callback
     def sync() -> None:
@@ -127,4 +130,67 @@ class MemberPointsSensor(SensorEntity):
                 if e["member"] == self.member_id and e.get("review") == "pending"
             ),
             "rewards": rewards,
+        }
+
+
+class OpenAuctionsSensor(SensorEntity):
+    """How many chore auctions are open, with their details as attributes."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "open_auctions"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_should_poll = False
+
+    def __init__(self, manager: FamilyManager, entry_id: str) -> None:
+        self.manager = manager
+        self._attr_unique_id = f"{entry_id}_open_auctions"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry_id)},
+            name=NAME,
+            manufacturer=NAME,
+            model="Chores and rewards",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    _last_written: tuple[Any, ...] | None = None
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, SIGNAL_CHANGED, self._on_changed)
+        )
+
+    @callback
+    def _on_changed(self) -> None:
+        shown = (self.native_value, self.extra_state_attributes)
+        if shown == self._last_written:
+            return
+        self._last_written = shown
+        self.async_write_ha_state()
+
+    def _open(self) -> list[dict[str, Any]]:
+        return [
+            a for a in self.manager.auctions.snapshot() if a.get("status") == AUCTION_OPEN
+        ]
+
+    @property
+    def native_value(self) -> int:
+        return len(self._open())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        open_auctions = self._open()
+        return {
+            "auctions": [
+                {
+                    "id": a["id"],
+                    "name": a["name"],
+                    "emoji": a.get("emoji"),
+                    "points": a.get("points"),
+                    "closes": a.get("closes"),
+                    "lowest": a.get("lowest"),
+                    "bidders": a.get("bidders") or [],
+                    "members": a.get("members"),
+                }
+                for a in open_auctions
+            ]
         }

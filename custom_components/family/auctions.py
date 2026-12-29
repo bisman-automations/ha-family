@@ -17,6 +17,12 @@ from uuid import uuid4
 from homeassistant.util import dt as dt_util
 
 from . import model
+from .const import (
+    EVENT_AUCTION_BID,
+    EVENT_AUCTION_CANCELLED,
+    EVENT_AUCTION_CLOSED,
+    EVENT_AUCTION_STARTED,
+)
 
 if TYPE_CHECKING:
     from .manager import FamilyManager
@@ -91,6 +97,17 @@ class Auctions:
         }
         self.items.append(auction)
         self.manager.changed()
+        self.manager.hass.bus.async_fire(
+            EVENT_AUCTION_STARTED,
+            {
+                "id": auction["id"],
+                "name": auction["name"],
+                "emoji": auction.get("emoji"),
+                "points": auction["points"],
+                "closes": auction["closes"],
+                "members": auction.get("members"),
+            },
+        )
         return auction
 
     def bid(self, auction_id: str, member_id: str, points: Any) -> dict[str, Any]:
@@ -108,6 +125,18 @@ class Auctions:
             {"member": member_id, "points": offer, "at": dt_util.now().isoformat()}
         )
         self.manager.changed()
+        best = winner(auction["bids"])
+        self.manager.hass.bus.async_fire(
+            EVENT_AUCTION_BID,
+            {
+                "id": auction["id"],
+                "name": auction["name"],
+                "member": member_id,
+                "points": offer,
+                "lowest": best["points"] if best else offer,
+                "bidders": len(auction["bids"]),
+            },
+        )
         return auction
 
     def close(self, auction_id: str) -> dict[str, Any]:
@@ -115,28 +144,41 @@ class Auctions:
         auction = self._get(auction_id)
         if auction["status"] != OPEN:
             raise _error("That auction is over")
-        self._close(auction)
+        self._close(auction, timed_out=False)
         self.manager.changed()
         return auction
 
-    def _close(self, auction: dict[str, Any]) -> None:
+    def _close(self, auction: dict[str, Any], *, timed_out: bool = False) -> None:
         auction["status"] = CLOSED
         auction["closed_at"] = dt_util.now().isoformat()
         best = winner(auction["bids"])
-        if best is None:
-            return
-        chore = self.manager.save_chore(
+        if best is not None:
+            chore = self.manager.save_chore(
+                {
+                    "name": auction["name"],
+                    "emoji": auction.get("emoji"),
+                    "points": best["points"],
+                    "members": [best["member"]],
+                    "repeat": model.REPEAT_ONCE,
+                }
+            )
+            auction["winner"] = best["member"]
+            auction["won_for"] = best["points"]
+            auction["chore_id"] = chore["id"]
+        self.manager.hass.bus.async_fire(
+            EVENT_AUCTION_CLOSED,
             {
+                "id": auction["id"],
                 "name": auction["name"],
                 "emoji": auction.get("emoji"),
-                "points": best["points"],
-                "members": [best["member"]],
-                "repeat": model.REPEAT_ONCE,
-            }
+                "points": auction["points"],
+                "winner": auction.get("winner"),
+                "won_for": auction.get("won_for"),
+                "chore_id": auction.get("chore_id"),
+                "bids": len(auction.get("bids") or []),
+                "timed_out": timed_out,
+            },
         )
-        auction["winner"] = best["member"]
-        auction["won_for"] = best["points"]
-        auction["chore_id"] = chore["id"]
 
     def cancel(self, auction_id: str) -> None:
         auction = self._get(auction_id)
@@ -144,6 +186,16 @@ class Auctions:
             raise _error("That auction is over")
         self.items.remove(auction)
         self.manager.changed()
+        self.manager.hass.bus.async_fire(
+            EVENT_AUCTION_CANCELLED,
+            {
+                "id": auction["id"],
+                "name": auction["name"],
+                "emoji": auction.get("emoji"),
+                "points": auction["points"],
+                "bids": len(auction.get("bids") or []),
+            },
+        )
 
     def tick(self, now: datetime) -> None:
         """Every minute: close auctions whose time is up, drop old ones."""
@@ -153,7 +205,7 @@ class Auctions:
                 auction["status"] == OPEN
                 and datetime.fromisoformat(auction["closes"]) <= now
             ):
-                self._close(auction)
+                self._close(auction, timed_out=True)
                 changed = True
             elif (
                 auction["status"] == CLOSED

@@ -25,7 +25,7 @@ from uuid import uuid4
 from homeassistant.util import dt as dt_util
 
 from . import model
-from .const import EVENT_GOAL_REACHED
+from .const import EVENT_GOAL_MILESTONE, EVENT_GOAL_REACHED
 
 if TYPE_CHECKING:
     from .manager import FamilyManager
@@ -33,7 +33,6 @@ if TYPE_CHECKING:
 MAX_GOALS = 6
 # Shown and announced once each on the way to a goal.
 MILESTONES = (25, 50, 75)
-EVENT_GOAL_MILESTONE = "family_goal_milestone"
 
 
 def _error(message: str) -> Exception:

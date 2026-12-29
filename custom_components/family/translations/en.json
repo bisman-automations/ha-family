@@ -15,6 +15,9 @@
     "sensor": {
       "points": {
         "name": "{member} points"
+      },
+      "open_auctions": {
+        "name": "Open auctions"
       }
     }
   },

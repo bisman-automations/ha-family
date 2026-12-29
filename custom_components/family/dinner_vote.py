@@ -18,6 +18,7 @@ from uuid import uuid4
 from homeassistant.util import dt as dt_util
 
 from . import model
+from .const import EVENT_DINNER_VOTE_CLOSED
 
 if TYPE_CHECKING:
     from .manager import FamilyManager
@@ -99,6 +100,17 @@ class DinnerVote:
             meals["dinner"] = vote["options"][winner]
             self.manager.meals[vote["day"]] = meals
         self.manager.changed()
+        self.manager.hass.bus.async_fire(
+            EVENT_DINNER_VOTE_CLOSED,
+            {
+                "id": vote["id"],
+                "day": vote["day"],
+                "winner": winner,
+                "dinner": vote["options"][winner] if winner is not None else None,
+                "options": list(vote["options"]),
+                "votes": dict(vote.get("votes") or {}),
+            },
+        )
         return vote
 
     def cancel(self) -> None:

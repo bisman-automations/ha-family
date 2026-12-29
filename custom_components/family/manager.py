@@ -40,6 +40,7 @@ from .const import (
     DOMAIN,
     EVENT_BADGE_EARNED,
     EVENT_BONUS,
+    EVENT_CHALLENGE_WON,
     EVENT_CHORE_DONE,
     EVENT_CHORE_REVIEWED,
     EVENT_REWARD_REDEEMED,
@@ -1411,6 +1412,15 @@ class FamilyManager:
                         "challenge": challenge,
                         "for_entry": entry["id"],
                     }
+                )
+                self.hass.bus.async_fire(
+                    EVENT_CHALLENGE_WON,
+                    {
+                        "id": challenge,
+                        "member": member_id,
+                        "points": points,
+                        "title": title,
+                    },
                 )
         # Their own chores done: the screen time they unlock.
         member_tv = member.get("unlock_tv")

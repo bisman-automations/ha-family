@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Auction events and an open-auctions sensor** ([#5](https://github.com/bisman-automations/ha-family/issues/5)). Automations can listen for `family_auction_started`, `family_auction_bid`, `family_auction_closed` (with `timed_out` when the clock ran out) and `family_auction_cancelled`. The **Open auctions** sensor is the count of open auctions; its attributes list each one (name, closes, lowest bid, bidders).
+- **Dinner vote and race events.** Closing a dinner vote fires `family_dinner_vote_closed` (winner and meal). Winning a race fires `family_challenge_won`.
+- **Goal milestone event** is listed in `const` as `family_goal_milestone` (same name as before).
 - **Photo screensaver on the shared screen.** After a set idle time (default 30 seconds), the Family dashboard can show a shuffled slideshow of photos from a Home Assistant media folder or shared album. Parents turn it on under **Bingo, races and the evening check-in**, pick the media-source path, how long each photo stays, shuffle, and whether to include subfolders. Tap the screen to wake; the left and right edges change photo. Works with quiet hours: the photo show starts first when both are configured.
 
 ## [2.19.0] - 2026-11-27

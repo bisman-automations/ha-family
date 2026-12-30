@@ -1143,13 +1143,24 @@ class FamilyPanel extends HTMLElement {
     this._onActivity = () => {
       this._lastTouch = Date.now();
     };
+    this._onSsKey = (ev) => {
+      if (ev.key === "Escape" && this._screensaverOn) {
+        ev.preventDefault();
+        this._stopScreensaver();
+      }
+    };
     for (const type of ACTIVITY_EVENTS) window.addEventListener(type, this._onActivity, { capture: true, passive: true });
+    window.addEventListener("keydown", this._onSsKey, true);
   }
 
   _unwatchActivity() {
     if (!this._onActivity) return;
     for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, this._onActivity, { capture: true });
     this._onActivity = null;
+    if (this._onSsKey) {
+      window.removeEventListener("keydown", this._onSsKey, true);
+      this._onSsKey = null;
+    }
   }
 
   // ---- who this screen is on, kept for the tab's session
@@ -2902,11 +2913,11 @@ class FamilyPanel extends HTMLElement {
   }
 
   _renderScreensaverShell() {
-    return `<div class="screensaver" data-screensaver>
+    return `<div class="screensaver" data-screensaver role="button" tabindex="0" aria-label="Photo screensaver. Tap center to exit.">
       <button type="button" class="screensaver-edge left" data-ss-prev aria-label="Previous photo"></button>
       <button type="button" class="screensaver-edge right" data-ss-next aria-label="Next photo"></button>
       <div class="screensaver-empty">Loading photos…</div>
-      <p class="screensaver-hint">Tap to wake · edges change photo</p>
+      <p class="screensaver-hint">Tap center to exit · edges change photo · Esc to exit</p>
     </div>`;
   }
 
@@ -5340,7 +5351,9 @@ class FamilyPanel extends HTMLElement {
     // A button in a folded card's heading (Add, say) opens the card first,
     // so what it shows can be seen.
     if (fold && fold.parentElement?.classList.contains("folded")) this._toggleFold(fold.dataset.fold, true);
-    const el = ev.target.closest("button, .sheet-bg");
+    // Screensaver and quiet hours use full-screen divs (not buttons); a center
+    // tap on them must still count so the screen can wake.
+    const el = ev.target.closest("button, .sheet-bg, [data-screensaver], [data-wake]");
     if (!el) return;
     const ds = el.dataset;
     if ("close" in ds) {

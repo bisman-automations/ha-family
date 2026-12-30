@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.21.1] - 2026-12-30
+
+### Fixed
+
+- **Exiting the photo screensaver.** A center tap on the slideshow (or **Esc**) closes it and returns to the Family dashboard. The left and right edges still change photo.
+
 ## [2.21.0] - 2026-12-29
 
 ### Added
@@ -632,3 +638,6 @@ One Family page for everyone: the Parents sidebar page is now part of it. Nothin
 [1.1.1]: https://github.com/bisman-automations/ha-family/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/bisman-automations/ha-family/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/bisman-automations/ha-family/releases/tag/v1.0.0
+[2.21.1]: https://github.com/bisman-automations/ha-family/compare/v2.21.0...v2.21.1
+[2.21.0]: https://github.com/bisman-automations/ha-family/compare/v2.20.0...v2.21.0
+[2.20.0]: https://github.com/bisman-automations/ha-family/compare/v2.19.0...v2.20.0

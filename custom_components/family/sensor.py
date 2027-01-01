@@ -169,7 +169,9 @@ class OpenAuctionsSensor(SensorEntity):
 
     def _open(self) -> list[dict[str, Any]]:
         return [
-            a for a in self.manager.auctions.snapshot() if a.get("status") == AUCTION_OPEN
+            a
+            for a in self.manager.auctions.snapshot()
+            if a.get("status") == AUCTION_OPEN
         ]
 
     @property

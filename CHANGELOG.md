@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.21.2] - 2027-01-01
+
+### Changed
+
+- **Nothing changes in Home Assistant.** This release only gets the automatic checks passing again after 2.21.0: two files are formatted the way ruff expects, a test that looks up a member's points sensor now skips the new **Open auctions** sensor, and the 2.21.0 changelog link now compares with 2.19.0, the release before it in this changelog.
+
 ## [2.21.1] - 2026-12-30
 
 ### Fixed
@@ -638,6 +644,7 @@ One Family page for everyone: the Parents sidebar page is now part of it. Nothin
 [1.1.1]: https://github.com/bisman-automations/ha-family/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/bisman-automations/ha-family/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/bisman-automations/ha-family/releases/tag/v1.0.0
+[2.21.2]: https://github.com/bisman-automations/ha-family/compare/v2.21.1...v2.21.2
 [2.21.1]: https://github.com/bisman-automations/ha-family/compare/v2.21.0...v2.21.1
-[2.21.0]: https://github.com/bisman-automations/ha-family/compare/v2.20.0...v2.21.0
+[2.21.0]: https://github.com/bisman-automations/ha-family/compare/v2.19.0...v2.21.0
 [2.20.0]: https://github.com/bisman-automations/ha-family/compare/v2.19.0...v2.20.0

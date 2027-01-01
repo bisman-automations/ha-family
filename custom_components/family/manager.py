@@ -3543,9 +3543,7 @@ class FamilyManager:
                     self.settings.get("screensaver_seconds_per_image") or 10
                 ),
                 "shuffle": bool(self.settings.get("screensaver_shuffle", True)),
-                "subfolders": bool(
-                    self.settings.get("screensaver_subfolders", True)
-                ),
+                "subfolders": bool(self.settings.get("screensaver_subfolders", True)),
             }
             if self.settings.get("screensaver_enabled")
             and self.settings.get("screensaver_media_source")
@@ -3592,18 +3590,14 @@ class FamilyManager:
                 "freeze_cost": int(self.settings.get("freeze_cost") or 0),
                 "quiet_from": self.settings.get("quiet_from"),
                 "quiet_until": self.settings.get("quiet_until"),
-                "screensaver_enabled": bool(
-                    self.settings.get("screensaver_enabled")
-                ),
+                "screensaver_enabled": bool(self.settings.get("screensaver_enabled")),
                 "screensaver_idle_seconds": int(
                     self.settings.get("screensaver_idle_seconds") or 30
                 ),
                 "screensaver_media_source": self.settings.get(
                     "screensaver_media_source"
                 ),
-                "screensaver_media_title": self.settings.get(
-                    "screensaver_media_title"
-                ),
+                "screensaver_media_title": self.settings.get("screensaver_media_title"),
                 "screensaver_seconds_per_image": int(
                     self.settings.get("screensaver_seconds_per_image") or 10
                 ),

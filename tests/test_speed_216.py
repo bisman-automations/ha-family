@@ -298,8 +298,11 @@ async def test_points_sensor_writes_only_when_it_changes(
     assert [s.last_reported for s in hass.states.async_all("sensor")] == before
     await client.ok("adjust", member_id=alex, points=5)
     await hass.async_block_till_done()
+    # The open-auctions sensor has no member, so look for Alex's by name.
     alex_sensor = next(
-        s for s in hass.states.async_all("sensor") if s.attributes["member"] == "Alex"
+        s
+        for s in hass.states.async_all("sensor")
+        if s.attributes.get("member") == "Alex"
     )
     assert alex_sensor.state == "5"
     assert writes == [alex_sensor.entity_id]  # only Alex's
